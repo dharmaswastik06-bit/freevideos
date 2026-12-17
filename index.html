@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Free Video Finder</title>
+<meta name="description" content="Search and download free videos: Creative Commons and public domain films, cartoons, science and history from the Internet Archive.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout: sticky search header, responsive card grid, details dialog. */
+  :root {
+    --bg: #f3f6f8;
+    --surface: #ffffff;
+    --ink: #13202b;
+    --muted: #55687a;
+    --line: #d9e1e7;
+    --accent: #0a6a8a;
+    --accent-ink: #ffffff;
+    --good: #1c7a4b;
+    --good-bg: #e2f3ea;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1419; --surface: #151f27; --ink: #e8eef2; --muted: #93a6b5;
+      --line: #263540; --accent: #4cc0e6; --accent-ink: #052330;
+      --good: #6fd9a2; --good-bg: #153a29;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.5 var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-bottom: 32px;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  header { padding-top: max(20px, env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+  h1 { font: 700 clamp(1.5rem, 4vw, 2.2rem)/1.15 var(--font-display); margin: 0 0 4px; letter-spacing: -0.01em; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 16px; max-width: 60ch; }
+
+  form { display: flex; gap: 8px; }
+  input[type=search] {
+    flex: 1; min-width: 0; padding: 13px 14px; font: inherit; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  }
+  button, .btn {
+    font: 600 1rem var(--font-body); cursor: pointer; border: 0; border-radius: 10px;
+    padding: 13px 18px; background: var(--accent); color: var(--accent-ink);
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 6px; scrollbar-width: thin; }
+  .chip {
+    flex: none; padding: 8px 14px; min-height: 40px; border-radius: 999px; font-weight: 500; font-size: .95rem;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  }
+  .chip[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+  #status { color: var(--muted); font-size: .95rem; padding: 10px 0; min-height: 2.2em; }
+  #status.err { color: #c0392b; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 14px; }
+  .card {
+    text-align: left; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; min-width: 0;
+  }
+  .card:hover { border-color: var(--accent); }
+  .thumb { aspect-ratio: 4 / 3; width: 100%; background: var(--line); object-fit: cover; display: block; }
+  .meta { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .title { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .by { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { align-self: flex-start; font-size: .75rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--good-bg); color: var(--good); }
+
+  .more { display: flex; justify-content: center; padding: 24px 0; }
+
+  dialog {
+    width: min(720px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 0; border: 1px solid var(--line);
+    border-radius: 14px; background: var(--surface); color: var(--ink);
+  }
+  dialog::backdrop { background: rgba(5, 12, 18, .65); }
+  .dlg { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .dlg h2 { font: 700 1.25rem/1.25 var(--font-display); margin: 0; overflow-wrap: anywhere; }
+  .dlg-top { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+  video { width: 100%; max-height: 50vh; background: #000; border-radius: 10px; }
+  .desc { color: var(--muted); font-size: .92rem; margin: 0; max-height: 7.5em; overflow: auto; overflow-wrap: anywhere; }
+  .lic { font-size: .9rem; margin: 0; }
+  .lic a { color: var(--accent); }
+  ul.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  ul.files li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .fname { min-width: 0; overflow-wrap: anywhere; font-size: .92rem; }
+  .fsize { color: var(--muted); font-size: .82rem; }
+  .tip { color: var(--muted); font-size: .82rem; margin: 0; }
+
+  footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+  footer a { color: var(--accent); }
+  /* AD SLOT: when you have an approved AdSense account, put the ad code inside this empty div. */
+  #adslot { margin: 16px 0; }
+  @media (prefers-reduced-motion: no-preference) { .card { transition: border-color .15s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Free Video Finder</h1>
+    <p class="sub">Search free, legal videos: Creative Commons and public domain films, cartoons, science and history. Watch them or save them to your device.</p>
+    <form id="searchForm" role="search">
+      <input id="q" type="search" placeholder="Search, for example: space, cartoon, nature" aria-label="Search videos" autocomplete="off" enterkeyhint="search">
+      <button type="submit">Search</button>
+    </form>
+    <div class="chips" id="chips" role="group" aria-label="Topics"></div>
+  </header>
+
+  <main>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="results" class="grid"></div>
+    <div class="more"><button id="moreBtn" class="ghost" hidden>Show more</button></div>
+    <div id="adslot"></div>
+  </main>
+
+  <footer>
+    Videos come from the <a href="https://archive.org" target="_blank" rel="noopener">Internet Archive</a>. Licenses are set by each uploader and can be wrong,
+    so check the item's page before you reuse or share a video. This site is not affiliated with the Internet Archive and does not host any videos.
+  </footer>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="dlg">
+    <div class="dlg-top">
+      <h2 id="dlgTitle"></h2>
+      <button class="ghost" id="closeBtn" type="button" aria-label="Close">Close</button>
+    </div>
+    <video id="player" controls preload="none" playsinline hidden></video>
+    <p class="lic" id="lic"></p>
+    <p class="desc" id="desc"></p>
+    <div id="filesStatus" class="tip"></div>
+    <ul class="files" id="files"></ul>
+    <p class="tip">If a file plays instead of downloading, press and hold the Download button (phone) or right-click it (PC) and choose Save link as.</p>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  var API = "https://archive.org";
+  var FILTER = "mediatype:movies AND (licenseurl:(*creativecommons*) OR collection:(prelinger OR silent_films OR feature_films OR classic_tv))";
+  var TOPICS = [
+    ["Popular", ""], ["Cartoons", "cartoon animation"], ["Science", "science"], ["Nature", "nature wildlife"],
+    ["History", "history"], ["Space", "space nasa"], ["Silent films", "silent film"], ["Music", "music concert"], ["Education", "education lecture"]
+  ];
+  var PAGE_SIZE = 24;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { q: "", page: 1, total: 0, loading: false };
+
+  function first(v) { return Array.isArray(v) ? (v[0] == null ? "" : String(v[0])) : (v == null ? "" : String(v)); }
+  function cleanQuery(s) { return s.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim(); }
+  function plainText(html) { return new DOMParser().parseFromString(html || "", "text/html").body.textContent || ""; }
+  function fmtSize(s) {
+    var b = parseInt(s, 10);
+    if (!b) return "";
+    if (b >= 1e9) return (b / 1e9).toFixed(1) + " GB";
+    if (b >= 1e6) return Math.round(b / 1e6) + " MB";
+    return Math.round(b / 1e3) + " KB";
+  }
+  function setStatus(msg, isErr) { var s = $("status"); s.textContent = msg; s.className = isErr ? "err" : ""; }
+  function getJSON(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error("The server answered " + r.status + ".");
+      return r.json();
+    });
+  }
+  function networkMsg(e) {
+    return (e && e.message && e.message.indexOf("server answered") === 0) ? e.message
+      : "Could not reach archive.org. Check your internet connection and try again.";
+  }
+
+  // ---------- topics ----------
+  var chips = $("chips");
+  TOPICS.forEach(function (t, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = t[0];
+    b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    b.addEventListener("click", function () {
+      $("q").value = t[1];
+      markChip(b);
+      runSearch(t[1]);
+    });
+    chips.appendChild(b);
+  });
+  function markChip(active) {
+    Array.prototype.forEach.call(chips.children, function (c) { c.setAttribute("aria-pressed", c === active ? "true" : "false"); });
+  }
+
+  // ---------- search ----------
+  function runSearch(raw) {
+    state.q = cleanQuery(raw || "");
+    state.page = 1;
+    $("results").textContent = "";
+    $("moreBtn").hidden = true;
+    loadPage();
+  }
+
+  function loadPage() {
+    if (state.loading) return;
+    state.loading = true;
+    $("moreBtn").disabled = true;
+    setStatus(state.page === 1 ? "Searching..." : "Loading more...");
+
+    var full = state.q ? "(" + state.q + ") AND " + FILTER : FILTER;
+    var p = new URLSearchParams();
+    p.set("q", full);
+    ["identifier", "title", "licenseurl", "creator"].forEach(function (f) { p.append("fl[]", f); });
+    p.set("rows", String(PAGE_SIZE));
+    p.set("page", String(state.page));
+    p.set("output", "json");
+    p.append("sort[]", "downloads desc");
+
+    getJSON(API + "/advancedsearch.php?" + p.toString()).then(function (data) {
+      var resp = data.response || {};
+      state.total = resp.numFound || 0;
+      var docs = resp.docs || [];
+      docs.forEach(function (d) { $("results").appendChild(makeCard(d)); });
+      var shown = $("results").children.length;
+      if (!shown) setStatus("No videos found. Try a different word.");
+      else setStatus("Showing " + shown + " of " + state.total.toLocaleString() + " videos. Tap one to watch or download.");
+      $("moreBtn").hidden = shown >= state.total;
+    }).catch(function (e) {
+      setStatus(networkMsg(e), true);
+    }).then(function () {
+      state.loading = false;
+      $("moreBtn").disabled = false;
+    });
+  }
+
+  function makeCard(d) {
+    var id = first(d.identifier);
+    var title = first(d.title) || id;
+    var lic = first(d.licenseurl);
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "card";
+    var img = document.createElement("img");
+    img.className = "thumb"; img.loading = "lazy"; img.alt = "";
+    img.src = API + "/services/img/" + encodeURIComponent(id);
+    var meta = document.createElement("div"); meta.className = "meta";
+    var t = document.createElement("span"); t.className = "title"; t.textContent = title;
+    var by = document.createElement("span"); by.className = "by"; by.textContent = first(d.creator);
+    var badge = document.createElement("span"); badge.className = "badge";
+    badge.textContent = lic ? "Creative Commons" : "Public domain collection";
+    meta.appendChild(t);
+    if (by.textContent) meta.appendChild(by);
+    meta.appendChild(badge);
+    b.appendChild(img); b.appendChild(meta);
+    b.addEventListener("click", function () { openItem(id, title); });
+    return b;
+  }
+
+  // ---------- details dialog ----------
+  var dlg = $("dlg");
+  function openItem(id, title) {
+    $("dlgTitle").textContent = title;
+    $("lic").textContent = ""; $("desc").textContent = "";
+    $("files").textContent = ""; $("filesStatus").textContent = "Loading files...";
+    var v = $("player"); v.hidden = true; v.removeAttribute("src"); v.removeAttribute("poster");
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+
+    getJSON(API + "/metadata/" + encodeURIComponent(id)).then(function (m) {
+      var md = m.metadata || {};
+      var lic = first(md.licenseurl);
+      var licEl = $("lic");
+      if (lic && /^https?:\/\//.test(lic)) {
+        licEl.textContent = "License: ";
+        var a = document.createElement("a"); a.href = lic; a.target = "_blank"; a.rel = "noopener"; a.textContent = lic;
+        licEl.appendChild(a);
+      } else {
+        licEl.textContent = "No license is listed. Check the item page before reusing or sharing it.";
+      }
+      var desc = plainText(first(md.description)).trim();
+      $("desc").textContent = desc.length > 600 ? desc.slice(0, 600) + "..." : desc;
+      $("desc").hidden = !desc;
+
+      var vids = (m.files || []).filter(function (f) {
+        var ext = String(f.name || "").split(".").pop().toLowerCase();
+        return ["mp4", "webm", "ogv", "mkv"].indexOf(ext) >= 0;
+      });
+      vids.sort(function (a, b) {
+        var am = /\.mp4$/i.test(a.name) ? 0 : 1, bm = /\.mp4$/i.test(b.name) ? 0 : 1;
+        return am - bm || (parseInt(a.size, 10) || 0) - (parseInt(b.size, 10) || 0);
+      });
+      vids = vids.slice(0, 12);
+
+      var list = $("files");
+      if (!vids.length) { $("filesStatus").textContent = "No video files were found for this item."; return; }
+      $("filesStatus").textContent = "";
+
+      var playable = vids.filter(function (f) { return /\.(mp4|webm|ogv)$/i.test(f.name); })[0];
+      if (playable) {
+        v.poster = API + "/services/img/" + encodeURIComponent(id);
+        v.src = fileUrl(id, playable.name);
+        v.hidden = false;
+      }
+      vids.forEach(function (f) {
+        var li = document.createElement("li");
+        var left = document.createElement("div"); left.className = "fname";
+        left.textContent = String(f.name).split("/").pop();
+        var sz = fmtSize(f.size);
+        if (sz) { var s = document.createElement("div"); s.className = "fsize"; s.textContent = sz; left.appendChild(s); }
+        var a = document.createElement("a");
+        a.className = "btn"; a.textContent = "Download";
+        a.href = fileUrl(id, f.name); a.setAttribute("download", ""); a.target = "_blank"; a.rel = "noopener";
+        li.appendChild(left); li.appendChild(a);
+        list.appendChild(li);
+      });
+    }).catch(function (e) {
+      $("filesStatus").textContent = networkMsg(e);
+    });
+  }
+  function fileUrl(id, name) {
+    return API + "/download/" + encodeURIComponent(id) + "/" + String(name).split("/").map(encodeURIComponent).join("/");
+  }
+  function closeDlg() {
+    var v = $("player"); v.pause(); v.removeAttribute("src"); v.load();
+    if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open");
+  }
+  $("closeBtn").addEventListener("click", closeDlg);
+  dlg.addEventListener("click", function (e) { if (e.target === dlg) closeDlg(); });
+  dlg.addEventListener("close", function () { var v = $("player"); v.pause(); });
+
+  // ---------- wiring ----------
+  $("searchForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    markChip(null);
+    runSearch($("q").value);
+  });
+  $("moreBtn").addEventListener("click", function () { state.page += 1; loadPage(); });
+
+  runSearch("");
+})();
+</script>
+</body>
+</html>
